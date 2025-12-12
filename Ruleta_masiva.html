@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ruleta Masiva - Senior Dev</title>
+    <style>
+        /* --- ESTILOS CSS --- */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a1a;
+            color: #eee;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .main-container {
+            display: flex;
+            background: #2b2b2b;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+            gap: 40px;
+            max-width: 1100px;
+            width: 95%;
+            flex-wrap: wrap; 
+        }
+
+        /* --- Panel Izquierdo (Controles) --- */
+        .controls-panel {
+            flex: 1;
+            min-width: 320px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        h2 { margin-top: 0; color: #4facfe; border-bottom: 2px solid #444; padding-bottom: 10px; }
+        
+        .description {
+            font-size: 0.9rem;
+            color: #aaa;
+            margin-bottom: 10px;
+        }
+
+        /* Área de texto para pegado masivo */
+        textarea {
+            width: 100%;
+            height: 100px;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            background: #333;
+            color: white;
+            font-family: monospace;
+            resize: vertical;
+            margin-bottom: 10px;
+            box-sizing: border-box; /* Para que el padding no rompa el ancho */
+        }
+        textarea:focus { border-color: #4facfe; outline: none; }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            color: white;
+            transition: opacity 0.2s;
+            flex: 1;
+        }
+        button:hover { opacity: 0.9; }
+
+        .btn-load { background-color: #00b894; }
+        .btn-clear { background-color: #d63031; }
+
+        /* Lista de participantes */
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+        }
+        
+        .counter {
+            background: #444;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            height: 250px; /* Altura fija con scroll */
+            overflow-y: auto;
+            background: #222;
+            border-radius: 8px;
+            border: 1px solid #333;
+        }
+
+        li {
+            padding: 8px 12px;
+            border-bottom: 1px solid #333;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.9rem;
+        }
+
+        li.eliminated {
+            text-decoration: line-through;
+            color: #666;
+            background-color: #251e1e;
+        }
+
+        .btn-spin {
+            margin-top: 20px;
+            background: linear-gradient(135deg, #f0932b, #e17055);
+            font-size: 1.5rem;
+            padding: 15px;
+            border-radius: 50px;
+            box-shadow: 0 5px 15px rgba(230, 126, 34, 0.4);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .btn-spin:disabled { background: #555; cursor: not-allowed; box-shadow: none; }
+
+        /* --- Panel Derecho (Ruleta) --- */
+        .wheel-panel {
+            flex: 1.5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            min-width: 350px;
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 450px;
+            height: 450px;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border: 5px solid #fff;
+        }
+
+        .arrow {
+            position: absolute;
+            top: 50%;
+            right: -25px;
+            transform: translateY(-50%);
+            width: 0; height: 0; 
+            border-top: 25px solid transparent;
+            border-bottom: 25px solid transparent;
+            border-right: 40px solid #e17055;
+            filter: drop-shadow(-2px 2px 2px rgba(0,0,0,0.3));
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <div class="controls-panel">
+            <h2>Carga de participantes</h2>
+            <p class="description">Pega la lista de nombres (uno por línea):</p>
+            
+            <textarea id="inputList" placeholder="Ana Lopez&#10;Juan Perez&#10;Maria..."></textarea>
+            
+            <div class="btn-group">
+                <button class="btn-load" onclick="loadParticipants()">📥 Cargar Lista</button>
+                <button class="btn-clear" onclick="clearAll()">🗑️ Borrar Todo</button>
+            </div>
+            
+            <div class="list-header">
+                <span>Participantes</span>
+                <span id="counter" class="counter">0</span>
+            </div>
+            
+            <ul id="listParticipants"></ul>
+            
+            <button id="btnSpin" class="btn-spin" onclick="spin()">¡GIRAR!</button>
+        </div>
+
+        <div class="wheel-panel">
+            <div class="wheel-container">
+                <canvas id="wheelCanvas" width="500" height="500"></canvas>
+                <div class="arrow"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* --- LÓGICA JAVASCRIPT --- */
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const listParticipants = document.getElementById('listParticipants');
+        const btnSpin = document.getElementById('btnSpin');
+        const inputList = document.getElementById('inputList');
+        const counterLabel = document.getElementById('counter');
+
+        let participants = []; 
+        const colors = ['#FF5733', '#33FF57', '#3357FF', '#FF33A1', '#33FFF5', '#F5FF33', '#FF8C33', '#8C33FF'];
+        let currentRotation = 0;
+        let isSpinning = false;
+
+        // --- 1. CARGA MASIVA ---
+        function loadParticipants() {
+            const text = inputList.value;
+            
+            // Dividimos por salto de línea (\n)
+            // .split(/\n/) crea un array separando por Enter
+            // .map(trim) quita espacios al inicio/final
+            // .filter(Boolean) elimina líneas vacías
+            const lines = text.split(/\n/).map(line => line.trim()).filter(Boolean);
+
+            if (lines.length === 0) {
+                alert("Por favor escribe o pega algunos nombres en el recuadro.");
+                return;
+            }
+
+            // Agregamos a la lista existente o reemplazamos según prefieras. 
+            // Aquí reiniciamos la lista con los nuevos datos para evitar duplicados confusos.
+            participants = lines.map(name => ({ name: name, active: true }));
+            
+            inputList.value = ''; // Limpiar el área de texto
+            updateUI();
+        }
+
+        function clearAll() {
+            if(confirm("¿Estás seguro de borrar toda la lista?")) {
+                participants = [];
+                updateUI();
+                // Limpiar canvas
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+
+        // --- 2. ACTUALIZAR UI ---
+        function updateUI() {
+            listParticipants.innerHTML = '';
+            
+            // Contar activos
+            const activeCount = participants.filter(p => p.active).length;
+            counterLabel.textContent = `${activeCount} / ${participants.length}`;
+
+            participants.forEach((p, index) => {
+                const li = document.createElement('li');
+                li.textContent = p.name;
+                if (!p.active) li.classList.add('eliminated');
+                listParticipants.appendChild(li);
+            });
+
+            drawWheel();
+        }
+
+        // --- 3. DIBUJAR RULETA ---
+        function drawWheel() {
+            const activeParticipants = participants.filter(p => p.active);
+            const total = activeParticipants.length;
+
+            if (total === 0) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                return;
+            }
+
+            const arcSize = (2 * Math.PI) / total;
+            const radius = canvas.width / 2;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            activeParticipants.forEach((p, i) => {
+                const angle = i * arcSize;
+                ctx.beginPath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, angle, angle + arcSize);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle + arcSize / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 20px sans-serif"; // Ajuste tamaño fuente
+                ctx.fillText(p.name, radius - 30, 10);
+                ctx.restore();
+            });
+        }
+
+        // --- 4. GIRAR ---
+        function spin() {
+            const activeParticipants = participants.filter(p => p.active);
+            if (activeParticipants.length === 0) {
+                alert("¡No hay participantes activos! Carga una lista.");
+                return;
+            }
+            if (isSpinning) return;
+
+            isSpinning = true;
+            btnSpin.disabled = true;
+
+            const extraSpins = 5; 
+            const randomDegree = Math.floor(Math.random() * 360) + (extraSpins * 360);
+            currentRotation += randomDegree;
+            
+            canvas.style.transition = "transform 4s cubic-bezier(0.25, 0.1, 0.25, 1)";
+            canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(() => resolveWinner(activeParticipants), 4000);
+        }
+
+        function resolveWinner(activeList) {
+            const actualRotation = currentRotation % 360;
+            const sliceSize = 360 / activeList.length;
+            let winningIndex = Math.floor((360 - actualRotation) / sliceSize);
+            if (winningIndex >= activeList.length) winningIndex = 0;
+
+            const winner = activeList[winningIndex];
+
+            alert(`🎉 ¡Ganador: ${winner.name}! 🎉`);
+
+            // Marcar como eliminado en la lista original
+            const originalIndex = participants.findIndex(p => p === winner);
+            if (originalIndex !== -1) participants[originalIndex].active = false;
+
+            canvas.style.transition = 'none';
+            canvas.style.transform = `rotate(0deg)`;
+            currentRotation = 0;
+
+            updateUI();
+            isSpinning = false;
+            btnSpin.disabled = false;
+        }
+
+        // Datos iniciales de prueba (Opcional, puedes borrarlos)
+        participants = [
+            { name: "Ejemplo 1", active: true },
+            { name: "Ejemplo 2", active: true },
+            { name: "Ejemplo 3", active: true }
+        ];
+        updateUI();
+
+    </script>
+</body>
+</html>
